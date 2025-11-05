@@ -1,9 +1,15 @@
 <?php
+session_start();
 require('../config/db.php');
 
 if (!isset($_GET['id']) || empty($_GET['id'])) {
     header('Location: products.php');
     exit();
+}
+
+// Initialize cart
+if (!isset($_SESSION['cart'])) {
+    $_SESSION['cart'] = [];
 }
 
 $product_id = mysqli_real_escape_string($conn, $_GET['id']);
@@ -16,12 +22,9 @@ if (!$result || mysqli_num_rows($result) == 0) {
 }
 
 $product = mysqli_fetch_assoc($result);
-
-// Get specifications as array
 $specs = !empty($product['specifications']) ? explode("\n", $product['specifications']) : [];
-
-// Get sub-images as array
 $sub_images = !empty($product['sub_images']) ? explode(',', $product['sub_images']) : [];
+$cart_count = array_sum($_SESSION['cart']);
 ?>
 
 <!DOCTYPE html>
@@ -41,6 +44,48 @@ $sub_images = !empty($product['sub_images']) ? explode(',', $product['sub_images
 
         body {
             background: #f1f3f6;
+        }
+
+        /* Cart Icon in Navbar */
+        .cart-nav-link {
+            position: relative;
+            display: inline-flex !important;
+            align-items: center;
+            gap: 8px;
+            background: linear-gradient(135deg, #0d6efd, #667eea);
+            color: white !important;
+            padding: 8px 20px;
+            border-radius: 25px;
+            font-weight: 600;
+            transition: all 0.3s ease;
+        }
+
+        .cart-nav-link:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(13, 110, 253, 0.4);
+        }
+
+        .cart-badge {
+            position: absolute;
+            top: -8px;
+            right: -8px;
+            background: #ff5252;
+            color: white;
+            border-radius: 50%;
+            width: 22px;
+            height: 22px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.75rem;
+            font-weight: 700;
+            box-shadow: 0 2px 8px rgba(255, 82, 82, 0.5);
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.1); }
         }
 
         .product-details-container {
@@ -308,6 +353,8 @@ $sub_images = !empty($product['sub_images']) ? explode(',', $product['sub_images
             cursor: pointer;
             transition: all 0.3s ease;
             text-align: center;
+            position: relative;
+            overflow: hidden;
         }
 
         .btn-primary {
@@ -332,11 +379,46 @@ $sub_images = !empty($product['sub_images']) ? explode(',', $product['sub_images
             color: white;
         }
 
-        .no-images-msg {
-            text-align: center;
-            color: #999;
-            font-size: 0.9rem;
-            padding: 10px;
+        .btn-secondary:active {
+            transform: scale(0.95);
+        }
+
+        /* Success animation */
+        @keyframes successPulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+
+        .btn-success-animation {
+            animation: successPulse 0.3s ease;
+        }
+
+        /* Toast Notification */
+        .toast {
+            position: fixed;
+            top: 100px;
+            right: 30px;
+            background: linear-gradient(135deg, #28a745, #20c997);
+            color: white;
+            padding: 20px 30px;
+            border-radius: 12px;
+            box-shadow: 0 8px 30px rgba(40, 167, 69, 0.4);
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            font-weight: 600;
+            z-index: 10000;
+            transform: translateX(400px);
+            transition: transform 0.4s ease;
+        }
+
+        .toast.show {
+            transform: translateX(0);
+        }
+
+        .toast-icon {
+            font-size: 2rem;
         }
 
         @media (max-width: 968px) {
@@ -369,9 +451,24 @@ $sub_images = !empty($product['sub_images']) ? explode(',', $product['sub_images
                 <a href="aboutus.php">About Us</a>
                 <a href="products.php">Products</a>
                 <a href="contactus.php">Contact</a>
+                <a href="cart.php" class="cart-nav-link">
+                    🛒 Cart
+                    <?php if ($cart_count > 0): ?>
+                        <span class="cart-badge" id="cartBadge"><?php echo $cart_count; ?></span>
+                    <?php endif; ?>
+                </a>
             </div>
         </div>
     </nav>
+
+    <!-- Toast Notification -->
+    <div class="toast" id="cartToast">
+        <span class="toast-icon">✅</span>
+        <div>
+            <div style="font-size: 1.1rem;">Added to Cart!</div>
+            <div style="font-size: 0.9rem; opacity: 0.9;">Product added successfully</div>
+        </div>
+    </div>
 
     <div class="product-details-container">
         <a href="products.php" class="back-btn">← Back to Products</a>
@@ -391,12 +488,10 @@ $sub_images = !empty($product['sub_images']) ? explode(',', $product['sub_images
                 </div>
 
                 <div class="thumbnail-gallery">
-                    <!-- Main Image Thumbnail -->
                     <div class="thumbnail active" onclick="showImage('../uploads/<?php echo htmlspecialchars($product['image']); ?>', this)">
                         <img src="../uploads/<?php echo htmlspecialchars($product['image']); ?>" alt="Main View">
                     </div>
 
-                    <!-- Sub-Images Thumbnails -->
                     <?php if (!empty($sub_images) && count($sub_images) > 0): ?>
                         <?php foreach ($sub_images as $sub_img): ?>
                             <?php if (trim($sub_img) != ''): ?>
@@ -407,7 +502,6 @@ $sub_images = !empty($product['sub_images']) ? explode(',', $product['sub_images
                         <?php endforeach; ?>
                     <?php endif; ?>
 
-                    <!-- Video Thumbnail -->
                     <?php if (!empty($product['product_video'])): ?>
                         <div class="thumbnail video-thumbnail" onclick="showVideo('../uploads/<?php echo htmlspecialchars($product['product_video']); ?>', this)">
                             <img src="../uploads/<?php echo htmlspecialchars($product['image']); ?>" alt="Video">
@@ -449,13 +543,14 @@ $sub_images = !empty($product['sub_images']) ? explode(',', $product['sub_images
 
                 <div class="action-buttons">
                     <button class="btn-primary" onclick="buyNow()">🛒 Buy Now</button>
-                    <button class="btn-secondary" onclick="addToCart()">Add to Cart</button>
+                    <button class="btn-secondary" id="addToCartBtn" onclick="addToCart(<?php echo $product['id']; ?>)">
+                        Add to Cart
+                    </button>
                 </div>
             </div>
 
         </div>
     </div>
-     
 
     <footer class="us-footer">
         © <span id="year"></span> MyStore. All Rights Reserved.
@@ -470,23 +565,17 @@ $sub_images = !empty($product['sub_images']) ? explode(',', $product['sub_images
         const zoomBadge = document.getElementById('zoomBadge');
         const imageWrapper = document.getElementById('mainImageWrapper');
 
-        // Show Image Function
         function showImage(imageSrc, thumbElement) {
-            // Remove active from all thumbnails
             document.querySelectorAll('.thumbnail').forEach(thumb => {
                 thumb.classList.remove('active');
             });
             
-            // Add active to clicked thumbnail
             thumbElement.classList.add('active');
-            
-            // Hide video, show image
             mainVideo.style.display = 'none';
             mainVideo.pause();
             mainImage.style.display = 'block';
             zoomBadge.textContent = '🔍 Hover to zoom';
             
-            // Change image with fade effect
             mainImage.style.opacity = '0';
             setTimeout(() => {
                 mainImage.src = imageSrc;
@@ -494,35 +583,104 @@ $sub_images = !empty($product['sub_images']) ? explode(',', $product['sub_images
             }, 200);
         }
 
-        // Show Video Function
         function showVideo(videoSrc, thumbElement) {
-            // Remove active from all thumbnails
             document.querySelectorAll('.thumbnail').forEach(thumb => {
                 thumb.classList.remove('active');
             });
             
-            // Add active to clicked thumbnail
             thumbElement.classList.add('active');
-            
-            // Hide image, show video
             mainImage.style.display = 'none';
             mainVideo.style.display = 'block';
             zoomBadge.textContent = '📹 Product Video';
             
-            // Load and play video
             videoSource.src = videoSrc;
             mainVideo.load();
         }
 
+        function showToast() {
+            const toast = document.getElementById('cartToast');
+            toast.classList.add('show');
+            
+            setTimeout(() => {
+                toast.classList.remove('show');
+            }, 3000);
+        }
+
+        function updateCartBadge(count) {
+            const badge = document.getElementById('cartBadge');
+            if (count > 0) {
+                if (badge) {
+                    badge.textContent = count;
+                } else {
+                    const cartLink = document.querySelector('.cart-nav-link');
+                    const newBadge = document.createElement('span');
+                    newBadge.className = 'cart-badge';
+                    newBadge.id = 'cartBadge';
+                    newBadge.textContent = count;
+                    cartLink.appendChild(newBadge);
+                }
+            }
+        }
+
+        function addToCart(productId) {
+            const btn = document.getElementById('addToCartBtn');
+            btn.disabled = true;
+            btn.textContent = 'Adding...';
+            
+            fetch('cart_handler.php', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                },
+                body: `action=add&product_id=${productId}`
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    btn.classList.add('btn-success-animation');
+                    btn.textContent = '✓ Added!';
+                    btn.style.background = 'linear-gradient(135deg, #28a745, #20c997)';
+                    
+                    showToast();
+                    updateCartBadge(data.cart_count);
+                    
+                    setTimeout(() => {
+                        btn.disabled = false;
+                        btn.textContent = 'Add to Cart';
+                        btn.style.background = '';
+                        btn.classList.remove('btn-success-animation');
+                    }, 2000);
+                } else {
+                    alert(data.message || 'Failed to add to cart');
+                    btn.disabled = false;
+                    btn.textContent = 'Add to Cart';
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                alert('An error occurred');
+                btn.disabled = false;
+                btn.textContent = 'Add to Cart';
+            });
+        }
+
         function buyNow() {
-            alert('🛒 Proceeding to checkout!\n\nProduct: <?php echo addslashes($product['name']); ?>\nPrice: ₹<?php echo $product['price']; ?>');
+            // Add to cart first, then redirect
+            fetch('cart_handler.php', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                },
+                body: `action=add&product_id=<?php echo $product['id']; ?>`
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    window.location.href = 'cart.php';
+                }
+            });
         }
 
-        function addToCart() {
-            alert('✅ Added to cart!\n\nProduct: <?php echo addslashes($product['name']); ?>');
-        }
-
-        // Image zoom effect
         imageWrapper.addEventListener('mousemove', (e) => {
             if (mainImage.style.display !== 'none') {
                 const rect = imageWrapper.getBoundingClientRect();

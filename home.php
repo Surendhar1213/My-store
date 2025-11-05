@@ -340,6 +340,7 @@ $productResult = $conn->query($productQuery);
             <button onclick="window.location.href='home.php?page=products'">🛒 View Products</button>
             <button onclick="window.location.href='add_product.php'" id="openPopupBtn">➕ Add Product</button>
             <button onclick="window.location.href='logout.php'">🚪 Logout</button>
+            <button onclick="window.location.href='orders.php'">📦 Orders</button>
         </div>
 
         <!-- Main Content -->

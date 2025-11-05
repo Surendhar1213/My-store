@@ -1,9 +1,17 @@
 <?php
+session_start();
 require('../config/db.php');
 
 if (!$conn) {
   die("Database connection failed: " . mysqli_connect_error());
 }
+
+// Initialize cart
+if (!isset($_SESSION['cart'])) {
+    $_SESSION['cart'] = [];
+}
+
+$cart_count = array_sum($_SESSION['cart']);
 
 $query = "SELECT * FROM products ORDER BY id DESC";
 $result = mysqli_query($conn, $query);
@@ -22,6 +30,49 @@ if (!$result) {
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <link rel="stylesheet" href="assets/css/style.css">
   <style>
+    /* Cart Icon Styling */
+    .cart-nav-link {
+      position: relative;
+      display: inline-flex !important;
+      align-items: center;
+      gap: 8px;
+      background: linear-gradient(135deg, #0d6efd, #667eea);
+      color: white !important;
+      padding: 8px 20px;
+      border-radius: 25px;
+      font-weight: 600;
+      transition: all 0.3s ease;
+      text-decoration: none;
+    }
+
+    .cart-nav-link:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 5px 15px rgba(13, 110, 253, 0.4);
+    }
+
+    .cart-badge {
+      position: absolute;
+      top: -8px;
+      right: -8px;
+      background: #ff5252;
+      color: white;
+      border-radius: 50%;
+      width: 22px;
+      height: 22px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.75rem;
+      font-weight: 700;
+      box-shadow: 0 2px 8px rgba(255, 82, 82, 0.5);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.1); }
+    }
+
     /* Premium Product Card Hover Effect */
     .product-card {
       position: relative;
@@ -112,6 +163,37 @@ if (!$result) {
     .product-card:hover .buy-btn {
       opacity: 0.3;
     }
+
+    /* Quick Add to Cart Button */
+    .quick-cart-btn {
+      position: absolute;
+      top: 15px;
+      right: 15px;
+      background: white;
+      color: #0d6efd;
+      border: 2px solid #0d6efd;
+      width: 45px;
+      height: 45px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.3rem;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      z-index: 10;
+      box-shadow: 0 3px 15px rgba(0,0,0,0.2);
+    }
+
+    .quick-cart-btn:hover {
+      background: #0d6efd;
+      color: white;
+      transform: scale(1.1) rotate(15deg);
+    }
+
+    .quick-cart-btn:active {
+      transform: scale(0.95);
+    }
   </style>
 </head>
 
@@ -126,6 +208,12 @@ if (!$result) {
         <a href="aboutus.php">About Us</a>
         <a href="products.php" class="active">Products</a>
         <a href="contactus.php">Contact</a>
+        <a href="cart.php" class="cart-nav-link">
+          🛒 Cart
+          <?php if ($cart_count > 0): ?>
+            <span class="cart-badge" id="cartBadge"><?php echo $cart_count; ?></span>
+          <?php endif; ?>
+        </a>
       </div>
     </div>
   </nav>
@@ -156,11 +244,16 @@ if (!$result) {
         ?>
 
             <div class="product-card" data-cat="<?php echo htmlspecialchars($category); ?>">
+              <!-- Quick Add to Cart Button -->
+              <button class="quick-cart-btn" onclick="quickAddToCart(event, <?php echo $row['id']; ?>)" title="Add to Cart">
+                🛒
+              </button>
+
               <img src="../uploads/<?php echo htmlspecialchars($row['image']); ?>" alt="<?php echo htmlspecialchars($row['name']); ?>">
               <h3><?php echo htmlspecialchars($row['name']); ?></h3>
               <p>Top quality <?php echo ucfirst(htmlspecialchars($row['category'])); ?> available now!</p>
               <span class="price">₹<?php echo number_format($row['price']); ?></span>
-              <button class="buy-btn">Buy Now</button>
+              <button class="buy-btn" onclick="buyNow(<?php echo $row['id']; ?>)">Buy Now</button>
 
               <!-- Hover Overlay -->
               <div class="product-overlay">
@@ -226,6 +319,79 @@ if (!$result) {
       });
 
     });
+
+    function updateCartBadge(count) {
+      const badge = document.getElementById('cartBadge');
+      if (count > 0) {
+        if (badge) {
+          badge.textContent = count;
+        } else {
+          const cartLink = document.querySelector('.cart-nav-link');
+          const newBadge = document.createElement('span');
+          newBadge.className = 'cart-badge';
+          newBadge.id = 'cartBadge';
+          newBadge.textContent = count;
+          cartLink.appendChild(newBadge);
+        }
+      }
+    }
+
+    function quickAddToCart(event, productId) {
+      event.stopPropagation();
+      event.preventDefault();
+      
+      const btn = event.currentTarget;
+      const originalContent = btn.innerHTML;
+      btn.innerHTML = '✓';
+      btn.style.background = '#28a745';
+      btn.style.borderColor = '#28a745';
+      btn.style.color = 'white';
+      
+      fetch('cart_handler.php', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: `action=add&product_id=${productId}`
+      })
+      .then(response => response.json())
+      .then(data => {
+        if (data.success) {
+          updateCartBadge(data.cart_count);
+          
+          setTimeout(() => {
+            btn.innerHTML = originalContent;
+            btn.style.background = '';
+            btn.style.borderColor = '';
+            btn.style.color = '';
+          }, 1500);
+        } else {
+          alert(data.message || 'Failed to add to cart');
+          btn.innerHTML = originalContent;
+        }
+      })
+      .catch(error => {
+        console.error('Error:', error);
+        alert('An error occurred');
+        btn.innerHTML = originalContent;
+      });
+    }
+
+    function buyNow(productId) {
+      fetch('cart_handler.php', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: `action=add&product_id=${productId}`
+      })
+      .then(response => response.json())
+      .then(data => {
+        if (data.success) {
+          window.location.href = 'cart.php';
+        }
+      });
+    }
   </script>
 
   <script src="assets/js/app.js"></script>

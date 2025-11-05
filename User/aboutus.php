@@ -44,7 +44,7 @@
 
     <section class="about-stats">
       <div class="stat">
-        <h2>10K+</h2>
+        <h2>1K+</h2>
         <p>Happy Customers</p>
       </div>
       <div class="stat">
